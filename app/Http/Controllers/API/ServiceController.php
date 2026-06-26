@@ -62,51 +62,48 @@ class ServiceController extends Controller
         $validator = Validator::make($request->all(), [
             'name'     => 'required|max:255',
             'email'    => 'nullable|email|required_without:phone',
-            'phone'    => 'nullable|numeric|required_without:email',
+            'phone'    => 'nullable|required_without:email',
             'city'     => 'required|string',
             'state'    => 'required|string',
             'message'  => 'required|string',
         ]);
-        
+
         if ($validator->fails()) {
-            return response()->json(['errors' => $validator->get()], 422);
+            return response()->json([
+                'errors' => $validator->errors()
+            ], 422);
         }
-        
+
         $data = $request->all();
 
-        // try {
-               
-                // Mail::raw(
-                //     "New Contact Form Submission\n\n" .
-                //     "Name: {$data['name']}\n" .
-                //     "Email: " . ($data['email'] ?? 'N/A') . "\n" .
-                //     "Phone: " . ($data['phone'] ?? 'N/A') . "\n" .
-                //     "City: {$data['city']}\n" .
-                //     "State: {$data['state']}\n" .
-                //     "Message: {$data['message']}",
-                //         function ($message) {
-                //             $message->to('wh.poonam@gmail.com')
-                //                     ->subject('New Enquiry Form Submission');
-                //         }
-                //     );
-                       
-                //     return response()->json([
-                //         'status'  => 'success',
-                //         'message' => 'Form submitted successfully. Email sent!',
-                //     ], 200);
-            
-                // } catch (\Exception $e) {
-                //     return response()->json([
-                //         'status'  => 'error',
-                //         'message' => 'Form submitted but email failed to send',
-                //         'debug'   => $e->getMessage(), // remove in production
-                //     ], 500);
-                // }
-                  
-        return response()->json([
-            'message' => 'Enquiry Sent Successfully!',
-            'data' => $data
+        try {
+
+            Mail::raw(
+                "New Enquiry Received\n\n" .
+                "Name: {$data['name']}\n" .
+                "Email: " . ($data['email'] ?? 'N/A') . "\n" .
+                "Phone: " . ($data['phone'] ?? 'N/A') . "\n" .
+                "City: {$data['city']}\n" .
+                "State: {$data['state']}\n" .
+                "Message: {$data['message']}",
+                function ($message) {
+                    $message->to('bioboxpharma@gmail.com')
+                            ->subject('New SEO Website Enquiry');
+                }
+            );
+
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Enquiry Submitted successfully'
             ]);
+
+        } catch (\Exception $e) {
+
+            return response()->json([
+                'status' => 'error',
+                'message' => $e->getMessage()
+            ], 500);
+        }
     }
 
 
