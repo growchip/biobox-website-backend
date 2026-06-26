@@ -87,7 +87,7 @@ class ServiceController extends Controller
                 "State: {$data['state']}\n" .
                 "Message: {$data['message']}",
                 function ($message) {
-                    $message->to('growchip.ai@gmail.com')
+                    $message->to('bioboxpharma@gmail.com')
                             ->subject('New SEO Website Enquiry');
                 }
             );
