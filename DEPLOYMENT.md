@@ -1,10 +1,11 @@
 # Biobox backend CI and deployment status
 
-**Deployment is not implemented or enabled.** The workflow runs CI only; it
-does not upload artifacts, connect to production, or deploy on a push or manual
-run. Use a feature branch and pull request to exercise it without deploying.
-Do not treat this document or the presence of the workflow as approval to
-convert or deploy production.
+**Deployment is implemented but not production-ready or enabled.** On a push
+to `main`, the workflow is designed to deploy only after CI passes. Pull
+requests and manual runs run CI only. The initial production release layout
+has been configured and the remote preflight passes. Release preparation,
+activation and rollback have been simulated in a disposable container, but
+not yet tested against production. Nothing has been pushed.
 
 ## Current blockers
 
@@ -18,8 +19,9 @@ convert or deploy production.
   affecting six production packages on 23 December 2026, including critical
   advisories in Laravel and the Symfony PSR-7 bridge. A full update is blocked
   by the Laravel 10, Passport, Carbon and Predis constraints. Remediate these
-  before enabling deployment; a coordinated framework and Botble migration is
-  needed and must be tested separately.
+  with a coordinated framework and Botble migration. At the owner's request,
+  the CI audit reports advisories but does not block deployment. Critical
+  vulnerabilities remain and accepting that risk does not remediate them.
 - An isolated Laravel 12 migration experiment resolved all reported production
   Composer advisories and passed basic spreadsheet, personal-token login and
   OAuth password-grant tests using synthetic SQLite data. It required Botble
@@ -44,8 +46,9 @@ CI validates Composer manifests, attempts a fresh plugin-free bootstrap followed
 by the normal install, rejects lockfile changes, checks platform requirements,
 and runs Laravel tests against in-memory SQLite. It also checks a production
 dependency install and audits locked production dependencies if preceding
-checks pass. The audit currently fails on the unresolved advisories above.
-No platform requirements are ignored.
+checks pass. The audit is informational and reports failures as a warning,
+including an inability to complete the audit. No platform requirements are
+ignored.
 
 The test bootstrap rejects a cached Laravel configuration and forces its
 database to in-memory SQLite. Because `php artisan test` first boots the
@@ -64,13 +67,13 @@ production. CI sets these values explicitly.
   but is not deployed or publicly verified. It requires a `.release-id`
   containing the 40-character commit SHA and returns 503 if it is absent or
   invalid. It bypasses the application's response cache.
-- The live application is a directory, not a release symlink. Its Git HEAD is
-  the repository's `90cf15b`, and a tracked-file status check reported no
-  changes. Generated and ignored files exist on the server and require separate
-  preservation; a raw byte comparison is affected by line-ending normalization.
+- Before conversion, the live application was a directory with Git HEAD
+  `90cf15b` and no tracked-file status changes. Generated and ignored files
+  required separate preservation; a raw byte comparison is affected by
+  line-ending normalization.
 - `public/storage` and `storage/app/public` are separate directories. A
   read-only comparison found 1,654 and 1 files respectively, with no overlapping
-  file paths at inspection time. Recheck immediately before any conversion.
+  file paths at inspection time. Conversion rechecked for overlapping paths.
   `public/themes` and `public/vendor/core` also contain generated assets.
   The server has ignored, writable translations under `lang/hi`, `lang/hi.json`
   and `lang/vendor`; application code can create more locales. Preserve these
@@ -79,9 +82,10 @@ production. CI sets these values explicitly.
   storage and bootstrap cache roots. The environment file was world-readable;
   review its permissions in a separately approved production change.
   `APP_DEBUG` was false at inspection. No configuration was changed.
-- FPM OPcache timestamp validation was enabled. The installed reload mechanism
-  is `systemctl reload php8.4-fpm`; it affects the shared PHP-FPM service, not
-  only Biobox. No reload was performed.
+- FPM OPcache timestamp validation was enabled. The reload mechanism is
+  `systemctl reload php8.4-fpm`; it affects the shared PHP-FPM service, not
+  only Biobox. The shared Nginx and FPM services were reloaded during the
+  approved initial conversion.
 - Frontend and backend source contain matching hard-coded API-key values, but
   this does not verify the deployed frontend build. API-key middleware is
   commented out for the listed API routes, and the middleware logs key and
@@ -101,10 +105,17 @@ production. CI sets these values explicitly.
   must not be moved or modified. A release conversion cannot safely rename
   the whole live directory. The inspected Nginx configuration contains
   multiple backend-specific paths, while its ACME challenge also uses the
-  existing directory; any conversion must preserve the challenge path and
-  separately approve, test and reload the shared Nginx service.
+  existing directory. The approved conversion changed only the backend public
+  paths and retained the ACME challenge path and original application directory.
 
 ## Backup and rollback
+
+On 23 December 2026 a fresh backup was created at
+`/var/backups/biobox-20261223T180413Z` under the same approved quiescence and
+verification process described below. All 70 restored database tables matched
+by row count and checksum; the extracted application archive matched its
+contents. The backup is a point-in-time recovery point and does not include
+writes made after the application was brought back online.
 
 On 23 December 2026, during an approved maintenance window, a new backup was
 created at `/var/backups/biobox-20261223T134342Z`. Biobox was placed in
@@ -131,32 +142,50 @@ not guaranteed to be a mutually consistent recovery point. No restore was
 rehearsed. A failed earlier attempt remains at
 `/var/backups/biobox-20261223T121459Z` and is not a usable full backup.
 
-No conversion, activation, or rollback was performed, and there is no
-release-based rollback procedure yet. Before conversion, confirm the approved
-maintenance window is still open, obtain separate approval, and ensure the
-backup remains an adequate recovery point for any subsequent writes. Document
-and test recovery for code, environment, all upload trees, generated assets,
-and database. Do not overwrite or merge conflicting upload files without the
-owner's decision. An application backup is not a system snapshot.
+The approved initial conversion switched Nginx to
+`/var/www/backend/biobox-current`, which points to
+`/var/www/backend/biobox-releases/initial`. The saved original Biobox Nginx
+configuration is `/var/backups/biobox-conversion-7im4dIGm/nginx-before.conf`.
+The original directory remains at `/var/www/backend/biobox`; it is not kept
+in sync and retains its maintenance marker. Restoring it requires an approved
+recovery plan that accounts for subsequent shared storage, asset, translation
+and database writes. Do not overwrite or merge conflicting upload files without
+the owner's decision. An application backup is not a system snapshot.
 
-## Requirements before enabling deployment
+## Deployment configuration and remaining work
 
-1. Assess and remediate the dependency advisories, and verify application
-   behavior on the production PHP patch and with representative data.
-2. Verify GitHub repository and `main` branch protection settings. The owner
-   requested automatic deployment without a protected environment, so configure
-   the future workflow's variables and secrets at repository scope; none are
-   used by the current CI-only workflow. For the selected password authentication,
-   use `SSH_ASKPASS_REQUIRE=force`, `PreferredAuthentications=password`,
-   `PubkeyAuthentication=no`, `StrictHostKeyChecking=yes`, a pinned
-   `known_hosts`, and `ServerAliveInterval=30`. Do not use `BatchMode` or
-   `sshpass`, or expose the password in arguments or logs.
-3. Design and test the initial release-layout conversion against the actual
-   Biobox paths, generated assets, upload trees, permissions and public routes.
-   Link shared `.env` and storage before Artisan commands, preserve hidden
-   files, and never run automatic migrations.
-4. With separate explicit approvals, prepare a consistent backup and conversion,
-   implement and test the production scripts, verify public API, admin and
-   representative uploads/assets, then deliberately test activation and
-   rollback. Verify the shared FPM reload and public health checks after both.
-   Do not assume a rollback restores shared storage or database changes.
+The workflow expects these **repository** settings under Settings → Secrets and
+variables → Actions; none is currently configured:
+
+- Variables: `PROD_SSH_HOST` = `62.72.29.98` and `PROD_SSH_USER` = `root`.
+- Secrets: `PROD_SSH_PASSWORD` and `PROD_SSH_KNOWN_HOSTS`. The latter must
+  contain the host's independently verified OpenSSH `known_hosts` entry.
+  Do not paste credentials into chat or trust an unverified `ssh-keyscan`.
+
+Password authentication uses `SSH_ASKPASS_REQUIRE=force`,
+`PreferredAuthentications=password`, `PubkeyAuthentication=no`, pinned host
+keys, `StrictHostKeyChecking=yes` and `ServerAliveInterval=30`. It uses neither
+`BatchMode` nor `sshpass`. GitHub-hosted authentication has not been tested.
+There is no production environment or reviewer gate, as requested; `main`
+was not branch-protected at inspection.
+
+The intended layout is `/var/www/backend/biobox-current`, an absolute symlink
+to a release under `/var/www/backend/biobox-releases`, with shared `.env`,
+`storage`, separate `public-storage`, `themes`, `vendor-core`, `lang` and
+Composer cache under `/var/www/backend/biobox-shared`. `lang/en` must match
+the tracked release or staging fails. Both upload trees remain separate;
+they are not merged. Assets, uploads, translations and database changes are
+shared, so switching releases does not roll them back. The workflow never runs
+automatic migrations or route/view caching.
+
+Before enabling CD, separately approve and perform a deliberate staging,
+activation and rollback test during a maintenance window. Not all deployment
+commands, GitHub-hosted authentication, or the release rollback path have been
+tested on the real server. The initial
+release has no health route; its rollback check expects a 404 for that route,
+plus working API, admin and representative assets. A later rollback expects the
+previous release's SHA from the health endpoint. If automated rollback fails,
+restore the prior symlink and reload FPM only with separate approval; restoring
+the original directory also requires restoring Nginx configuration and reloading
+Nginx. Use the verified backup to recover data if required; do not overwrite
+newer uploads or database writes without a recovery decision.
