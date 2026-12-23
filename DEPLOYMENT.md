@@ -8,35 +8,45 @@ convert or deploy production.
 
 ## Current blockers
 
-- Production CLI and FPM run PHP 8.4.28. The root constraint `^8.1|^8.2|^8.3`
-  includes PHP 8.4, but the committed lockfile does not: locked versions of
-  `ezyang/htmlpurifier`, `lcobucci/clock`, and `openspout/openspout` reject
-  PHP 8.4. A fresh install fails without bypassing platform requirements.
-- A local experiment with the Composer merge plugin enabled updated those
-  packages and `spatie/simple-excel`; this included an OpenSpout major-version
-  change and was not committed. A fresh two-stage install, production install,
-  and platform checks succeeded with an unchanged experimental lockfile on
-  PHP 8.4.29; this does not establish application compatibility. Composer
-  reported 248 advisories affecting 36 packages in that experiment. Assess
-  compatibility and security advisories before selecting dependency changes.
-- With the experimental lockfile on PHP 8.4.29, the existing feature test
-  expected `/` to return 200 but received 302. The current PHPUnit/Collision
-  combination also encountered PHP 8.4 deprecations. These issues must be
-  fixed and `php artisan test` must pass before deployment.
+- The updated lockfile passed a fresh two-stage install, production install,
+  platform checks, and tests in an isolated PHP 8.4.28 / Composer 2.8.12
+  environment. This is not a full production compatibility test. The update
+  includes an OpenSpout major-version change; automated tests cover CSV/XLSX
+  import pagination and XLSX template export, but not every spreadsheet format
+  or application workflow.
+- After compatible dependency updates, Composer audit reported 43 advisories
+  affecting six production packages on 23 December 2026, including critical
+  advisories in Laravel and the Symfony PSR-7 bridge. A full update is blocked
+  by the Laravel 10, Passport, Carbon and Predis constraints. Remediate these
+  before enabling deployment; a coordinated framework and Botble migration is
+  needed and must be tested separately.
+- An isolated Laravel 12 migration experiment resolved all reported production
+  Composer advisories and passed basic spreadsheet, personal-token login and
+  OAuth password-grant tests using synthetic SQLite data. It required Botble
+  compatibility changes and has not been applied to this repository. Those
+  checks do not establish compatibility with the installed admin, plugins,
+  production database or existing users and credentials.
 - GitHub Actions and environment protection settings have not been verified.
   The Biobox frontend repository has no GitHub Actions workflow or runs to
   establish an existing deployment authentication method. The owner selected
   password SSH for a future backend pipeline; no credentials were requested or
   configured here.
 
-CI is intentionally expected to fail at the locked dependency install until
-the incompatibility is resolved. It tests the PHP 8.4 series using the latest
+CI tests the PHP 8.4 series using the latest
 patch provided by `setup-php`, which may differ from production's 8.4.28.
 CI validates Composer manifests, attempts a fresh plugin-free bootstrap followed
 by the normal install, rejects lockfile changes, checks platform requirements,
 and runs Laravel tests against in-memory SQLite. It also checks a production
-dependency install if preceding checks pass. No platform requirements are
-ignored.
+dependency install and audits locked production dependencies if preceding
+checks pass. The audit currently fails on the unresolved advisories above.
+No platform requirements are ignored.
+
+The test bootstrap rejects a cached Laravel configuration and forces its
+database to in-memory SQLite. Because `php artisan test` first boots the
+Artisan process, invoke it only with a safe test environment: set `APP_ENV`
+to `testing`, `DB_CONNECTION` to `sqlite`, `DB_DATABASE` to `:memory:`, and
+clear `DATABASE_URL` before invoking Artisan. Do not run tests against
+production. CI sets these values explicitly.
 
 ## Production inspection (23 December 2026)
 
@@ -94,9 +104,8 @@ is not a system snapshot.
 
 ## Requirements before enabling deployment
 
-1. Resolve the PHP 8.4 dependency and test failures and assess the dependency
-   advisories. Verify a fresh install and unchanged lockfile, including plugins,
-   with both development and production dependencies.
+1. Assess and remediate the dependency advisories, and verify application
+   behavior on the production PHP patch and with representative data.
 2. Verify GitHub repository settings and configure a `production` environment
    restricted to `main` with required reviewer approval. Configure the exact
    variables and secrets required by the future workflow there; none are used

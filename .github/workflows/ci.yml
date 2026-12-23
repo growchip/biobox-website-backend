@@ -23,6 +23,7 @@ jobs:
       APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       DB_CONNECTION: sqlite
       DB_DATABASE: ":memory:"
+      DATABASE_URL: ""
       CACHE_DRIVER: array
       QUEUE_CONNECTION: sync
       SESSION_DRIVER: array
@@ -72,3 +73,6 @@ jobs:
           composer install --no-dev --no-interaction --prefer-dist --no-progress --optimize-autoloader
           git diff --exit-code -- composer.lock
           composer check-platform-reqs --no-dev
+
+      - name: Audit production dependencies
+        run: composer audit --locked --no-dev --no-interaction
