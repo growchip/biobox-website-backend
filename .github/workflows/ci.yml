@@ -1,0 +1,74 @@
+name: Backend CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: biobox-backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      APP_ENV: testing
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ":memory:"
+      CACHE_DRIVER: array
+      QUEUE_CONNECTION: sync
+      SESSION_DRIVER: array
+      COMPOSER_MIRROR_PATH_REPOS: "1"
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: curl, gd, mbstring, pdo_mysql, pdo_sqlite, zip, intl, bcmath
+          tools: composer:v2
+          coverage: none
+
+      - name: Prepare isolated test environment
+        run: |
+          set -euo pipefail
+          php --version
+          cp .env.example .env
+          mkdir -p storage/app/public storage/framework/{cache/data,sessions,testing,views} storage/logs bootstrap/cache
+
+      - name: Validate Composer manifests
+        run: |
+          set -euo pipefail
+          composer validate --no-check-publish --no-interaction
+          while IFS= read -r -d '' manifest; do
+            composer validate --no-check-publish --no-check-lock --no-interaction "$manifest"
+          done < <(find platform -name composer.json -type f -print0)
+
+      - name: Install locked dependencies
+        run: |
+          set -euo pipefail
+          composer install --no-plugins --no-scripts --no-interaction --prefer-dist --no-progress --optimize-autoloader
+          git diff --exit-code -- composer.lock
+          composer install --no-interaction --prefer-dist --no-progress --optimize-autoloader
+          git diff --exit-code -- composer.lock
+          composer check-platform-reqs
+
+      - name: Run Laravel tests
+        run: php artisan test
+
+      - name: Check production dependencies
+        run: |
+          set -euo pipefail
+          composer install --no-dev --no-interaction --prefer-dist --no-progress --optimize-autoloader
+          git diff --exit-code -- composer.lock
+          composer check-platform-reqs --no-dev
