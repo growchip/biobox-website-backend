@@ -12,10 +12,9 @@ return [
 
     'cache_tags' => [],
 
-    'cache_profile' => \Spatie\ResponseCache\CacheProfiles\CacheAllSuccessfulGetRequests::class,
+    'cache_profile' => \App\Support\ResponseCacheProfile::class,
 
     'hasher' => \Spatie\ResponseCache\Hasher\DefaultHasher::class,
 
     'serializer' => \Spatie\ResponseCache\Serializers\DefaultSerializer::class,
 ];
-

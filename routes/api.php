@@ -7,6 +7,7 @@ use App\Http\Controllers\API\AboutController;
 use App\Http\Controllers\API\ServiceController;
 use App\Http\Controllers\API\ContactController;
 use App\Http\Controllers\API\AuthController;
+use App\Http\Controllers\API\HealthController;
 /*
 |--------------------------------------------------------------------------
 | API Routes
@@ -17,6 +18,8 @@ use App\Http\Controllers\API\AuthController;
 | be assigned to the "api" middleware group. Make something great!
 |
 */
+Route::get('/healthz', HealthController::class);
+
 Route::prefix('v1')->group(function () {
     
     
@@ -91,7 +94,6 @@ Route::prefix('v1')->group(function () {
         // });
 
 });
-
 
 
 
