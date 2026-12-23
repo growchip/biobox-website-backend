@@ -29,7 +29,8 @@ case "$action" in
            -d "$shared/themes" && -d "$shared/vendor-core" && -d "$shared/lang/en" &&
            -d "$shared/composer" ]] || fail 'Shared resources have not been prepared.'
         runuser -u www-data -- test -r "$shared/.env" || fail 'FPM cannot read shared environment.'
-        for dir in storage public-storage themes vendor-core lang composer; do
+        for dir in storage storage/app/public storage/framework/cache/data storage/framework/sessions \
+            storage/framework/views storage/logs public-storage themes vendor-core lang composer; do
             runuser -u www-data -- test -w "$shared/$dir" || fail "FPM cannot write shared $dir."
         done
         runuser -u www-data -- php -r 'exit(PHP_VERSION_ID >= 80400 && PHP_VERSION_ID < 80500 ? 0 : 1);' || fail 'PHP 8.4 is required.'
@@ -80,6 +81,12 @@ case "$action" in
         done
         timeout 120s runuser -u www-data -- env HOME="$shared/composer" COMPOSER_HOME="$shared/composer" composer check-platform-reqs --no-dev > "$release/composer-platform.log" 2>&1 || fail 'Production platform check failed.'
         runuser -u www-data -- test -r "$release/public/index.php" || fail 'FPM cannot read the release.'
+        if ! unreadable=$(runuser -u www-data -- find "$release" \
+            \( -name composer-bootstrap.log -o -name composer-normal.log -o -name composer-platform.log \) -prune \
+            -o -type f ! -readable -print -quit); then
+            fail 'Could not verify release file permissions.'
+        fi
+        [[ -z "$unreadable" ]] || fail "FPM cannot read release file: $unreadable"
         echo 'Release prepared.'
         ;;
     activate|rollback)

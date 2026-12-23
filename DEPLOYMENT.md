@@ -1,11 +1,11 @@
 # Biobox backend CI and deployment status
 
-**Deployment is implemented but not production-ready or enabled.** On a push
-to `main`, the workflow is designed to deploy only after CI passes. Pull
-requests and manual runs run CI only. The initial production release layout
-has been configured and the remote preflight passes. Release preparation,
-activation and rollback have been simulated in a disposable container, but
-not yet tested against production. Nothing has been pushed.
+**Deployment is implemented and tested manually, but not enabled on GitHub.**
+On a push to `main`, the workflow is designed to deploy only after CI passes.
+Pull requests and manual runs run CI only. The initial production release
+layout was configured, and the deployment scripts were tested against it.
+GitHub-hosted CI, password authentication and the complete GitHub deployment
+job have not been tested. Nothing has been pushed.
 
 ## Current blockers
 
@@ -37,7 +37,7 @@ not yet tested against production. Nothing has been pushed.
   could therefore trigger deployment once CD is enabled.
   The Biobox frontend repository has no GitHub Actions workflow or runs to
   establish an existing deployment authentication method. The owner selected
-  password SSH for a future backend pipeline; no credentials were requested or
+  password SSH for the backend pipeline; no credentials were requested or
   configured here.
 
 CI tests the PHP 8.4 series using the latest
@@ -81,7 +81,8 @@ production. CI sets these values explicitly.
 - The `www-data` FPM pool can read the existing environment file and write the
   storage and bootstrap cache roots. The environment file was world-readable;
   review its permissions in a separately approved production change.
-  `APP_DEBUG` was false at inspection. No configuration was changed.
+  `APP_DEBUG` was false at inspection. Environment values were not changed;
+  cached application filesystem paths were adjusted during conversion.
 - FPM OPcache timestamp validation was enabled. The reload mechanism is
   `systemctl reload php8.4-fpm`; it affects the shared PHP-FPM service, not
   only Biobox. The shared Nginx and FPM services were reloaded during the
@@ -101,6 +102,14 @@ production. CI sets these values explicitly.
   database, not production data. The temporary account, database and files
   were removed. The production PHP CLI lacks SQLite, `intl` and `bcmath`;
   the isolated CI image includes them. No system packages were installed.
+- After conversion, a source artifact for commit
+  `f5c3cde5eeecdfb872fb83c6cf60475e46f4c114` transferred in 7 seconds;
+  server-side dependency preparation took 39 seconds. The owner approved a
+  deliberate activation and rollback. Both public checks passed: release
+  identity (or the legacy 404), API, admin, and representative upload, theme,
+  and admin asset. The active release was left as `initial`. Shared Nginx
+  and FPM remained active after the test. The test used the existing SSH
+  ControlMaster, not GitHub-hosted password authentication.
 - The live directory also contains pre-existing archives and SQL dumps that
   must not be moved or modified. A release conversion cannot safely rename
   the whole live directory. The inspected Nginx configuration contains
@@ -155,12 +164,14 @@ the owner's decision. An application backup is not a system snapshot.
 ## Deployment configuration and remaining work
 
 The workflow expects these **repository** settings under Settings → Secrets and
-variables → Actions; none is currently configured:
+variables → Actions:
 
 - Variables: `PROD_SSH_HOST` = `62.72.29.98` and `PROD_SSH_USER` = `root`.
+  Both were configured and verified.
 - Secrets: `PROD_SSH_PASSWORD` and `PROD_SSH_KNOWN_HOSTS`. The latter must
   contain the host's independently verified OpenSSH `known_hosts` entry.
-  Do not paste credentials into chat or trust an unverified `ssh-keyscan`.
+  Neither secret was configured. Do not paste credentials into chat or trust
+  an unverified `ssh-keyscan`.
 
 Password authentication uses `SSH_ASKPASS_REQUIRE=force`,
 `PreferredAuthentications=password`, `PubkeyAuthentication=no`, pinned host
@@ -178,14 +189,22 @@ they are not merged. Assets, uploads, translations and database changes are
 shared, so switching releases does not roll them back. The workflow never runs
 automatic migrations or route/view caching.
 
-Before enabling CD, separately approve and perform a deliberate staging,
-activation and rollback test during a maintenance window. Not all deployment
-commands, GitHub-hosted authentication, or the release rollback path have been
-tested on the real server. The initial
-release has no health route; its rollback check expects a 404 for that route,
-plus working API, admin and representative assets. A later rollback expects the
-previous release's SHA from the health endpoint. If automated rollback fails,
-restore the prior symlink and reload FPM only with separate approval; restoring
-the original directory also requires restoring Nginx configuration and reloading
-Nginx. Use the verified backup to recover data if required; do not overwrite
-newer uploads or database writes without a recovery decision.
+The initial release has no health route; its rollback check expects a 404 for
+that route, plus working API, admin and representative assets. A later rollback
+expects the previous release's SHA from the health endpoint. If automatic
+rollback fails, obtain approval and use a trusted SSH connection to run
+`bash -s -- rollback <failed-release-id> <previous-absolute-release-path>`
+with `.github/scripts/deploy.sh` as standard input. Then verify the public
+health endpoint, API, admin and representative assets. The rollback script
+reloads the shared PHP-FPM service; it does not restore shared files or data.
+Restoring the original directory also requires recovering the intervening
+shared writes, restoring Nginx configuration, clearing its old maintenance
+marker and reloading Nginx. Use the verified backup if required; do not
+overwrite newer uploads or database writes without a recovery decision.
+
+To enable the workflow, configure both secrets, push the feature branch
+yourself and use a pull request for CI-only validation. Review the unprotected
+`main` branch and accepted advisory risks before merging: that merge triggers
+the first GitHub-hosted deployment automatically. The configured password
+account is root, so anyone able to modify the workflow and access its secrets
+has broad server access.

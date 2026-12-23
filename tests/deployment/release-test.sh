@@ -8,7 +8,7 @@ current=/var/www/backend/biobox-current
 script=/src/.github/scripts/deploy.sh
 id=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-1-1
 previous="$root/initial"
-mkdir -p "$root/initial" "$shared"/{storage/app/public,public-storage,themes,vendor-core,lang/en,composer} \
+mkdir -p "$root/initial" "$shared"/{storage/app/public,storage/framework/cache/data,storage/framework/sessions,storage/framework/views,storage/logs,public-storage,themes,vendor-core,lang/en,composer} \
     /etc/nginx/sites-available /tmp/mock-bin
 printf 'root /var/www/backend/biobox-current/public;\n' > /etc/nginx/sites-available/bioboxpharma.com
 printf 'example\n' > "$shared/lang/en/auth.php"
@@ -68,6 +68,17 @@ if bash "$script" rollback "$bad_id" "$release" >/dev/null 2>&1; then
     echo 'An unrelated rollback target was accepted.' >&2
     exit 1
 fi
+failed_id=cccccccccccccccccccccccccccccccccccccccc-3-1
+bash "$script" create "$failed_id"
+failed_release="$root/$failed_id"
+mkdir -p "$failed_release/lang/en" "$failed_release/public"
+printf 'example\n' > "$failed_release/lang/en/auth.php"
+touch "$failed_release/composer.lock" "$failed_release/public/index.php"
+if FAIL_COMPOSER=true bash "$script" prepare "$failed_id" "$previous" >/dev/null 2>&1; then
+    echo 'Failed Composer installation was accepted.' >&2
+    exit 1
+fi
+[[ $(readlink -f "$current") == "$previous" ]]
 if bash "$script" create invalid-id >/dev/null 2>&1; then
     echo 'Invalid release ID accepted.' >&2
     exit 1
